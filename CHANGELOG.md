@@ -2,7 +2,7 @@
 
 * Build and test on Python 3.14
 * Drop support for Python 3.9
-* Updated bundled libdeflate to v1.26
+* Updated bundled libdeflate to v1.27
 * Build for free-threaded Python (3.14 only)
 * Use -1 for default `compresslevel` to indicate the library default (currently 6)
 
