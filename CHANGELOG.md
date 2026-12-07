@@ -5,6 +5,8 @@
 * Updated bundled libdeflate to v1.26
 * Build for free-threaded Python (3.14 only)
 * Use -1 for default `compresslevel` to indicate the library default (currently 6)
+* Raise `MemoryError` instead of crashing when libdeflate cannot allocate a compressor or decompressor
+* Check `PyByteArray_Resize` and module initialization for errors
 
 
 ## 0.8.1 (2025-07-18)

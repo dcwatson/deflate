@@ -26,6 +26,10 @@ static PyObject *compress(Py_buffer *data, int compression_level,
 
     struct libdeflate_compressor *compressor =
         libdeflate_alloc_compressor(compression_level);
+    if (compressor == NULL) {
+        // The level is already validated, so this is an allocation failure.
+        return PyErr_NoMemory();
+    }
     size_t bound = (*boundfunc)(compressor, data->len);
 
     PyObject *bytes = PyByteArray_FromStringAndSize(NULL, bound);
@@ -48,7 +52,10 @@ static PyObject *compress(Py_buffer *data, int compression_level,
     }
 
     if (compressed_size != bound) {
-        PyByteArray_Resize(bytes, compressed_size);
+        if (PyByteArray_Resize(bytes, compressed_size) < 0) {
+            Py_DecRef(bytes);
+            return NULL;
+        }
     }
 
     return bytes;
@@ -69,6 +76,10 @@ static PyObject *decompress(Py_buffer *data, unsigned int originalsize,
     char *outbuf = PyByteArray_AsString(output);
     size_t decompressed_size;
     struct libdeflate_decompressor *decompressor = libdeflate_alloc_decompressor();
+    if (decompressor == NULL) {
+        Py_DecRef(output);
+        return PyErr_NoMemory();
+    }
     enum libdeflate_result result;
     Py_BEGIN_ALLOW_THREADS;
     result = (*decompressfunc)(decompressor, data->buf, data->len, outbuf, originalsize,
@@ -83,7 +94,10 @@ static PyObject *decompress(Py_buffer *data, unsigned int originalsize,
     }
 
     if (decompressed_size != originalsize) {
-        PyByteArray_Resize(output, decompressed_size);
+        if (PyByteArray_Resize(output, decompressed_size) < 0) {
+            Py_DecRef(output);
+            return NULL;
+        }
     }
 
     return output;
@@ -278,11 +292,22 @@ PyMODINIT_FUNC PyInit__deflate(void) {
     PyUnstable_Module_SetGIL(module, Py_MOD_GIL_NOT_USED);
 #endif
 
-    PyModule_AddStringConstant(module, "__version__", MODULE_VERSION);
+    if (PyModule_AddStringConstant(module, "__version__", MODULE_VERSION) < 0) {
+        goto error;
+    }
 
     DeflateError = PyErr_NewException("deflate.DeflateError", NULL, NULL);
-    Py_IncRef(DeflateError);
-    PyModule_AddObject(module, "DeflateError", DeflateError);
+    if (DeflateError == NULL) {
+        goto error;
+    }
+    // The module gets its own reference; the static one is kept for the C code.
+    if (PyModule_AddObjectRef(module, "DeflateError", DeflateError) < 0) {
+        goto error;
+    }
 
     return module;
+
+error:
+    Py_DecRef(module);
+    return NULL;
 }
